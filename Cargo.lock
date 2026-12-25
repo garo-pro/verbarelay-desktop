@@ -1071,6 +1071,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "minisign"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71ba2fcd5f16feb2204d1cc9c585d5fcff5adbd02101ce6dc94e27d2fa2a51d3"
+dependencies = [
+ "ct-codecs",
+ "getrandom 0.4.4",
+ "rpassword",
+ "scrypt",
+ "sha2",
+]
+
+[[package]]
 name = "minisign-verify"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1770,7 +1783,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05fef21d7821c5e9c5bee8c855992b77d4a53db05b8c8947f28cd45c6e26b8d6"
 dependencies = [
  "flate2",
- "minisign",
+ "minisign 0.10.1",
  "serde_json",
  "sha2",
  "tar",
@@ -2760,7 +2773,7 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
- "minisign",
+ "minisign 0.11.0",
  "minisign-verify",
  "sha2",
  "shipfitter",
