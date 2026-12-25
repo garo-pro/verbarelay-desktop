@@ -51,7 +51,12 @@ fn checksums(files: &[&Path]) -> Outcome<String> {
 }
 
 fn package() -> Outcome<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("no workspace folder")?;
+    // Cargo names this crate's folder. Started without it, as where the key is, the tool may
+    // have been built on another machine, so the current folder counts.
+    let root = match std::env::var_os("CARGO_MANIFEST_DIR") {
+        Some(folder) => Path::new(&folder).parent().ok_or("no workspace folder")?.to_path_buf(),
+        None => std::env::current_dir()?,
+    };
     let source = root.join("dist").join("VerbaRelay Desktop");
     for needed in ["verbarelay-desktop.exe", "LICENSE", "THIRD-PARTY-NOTICES.txt", "share/VerbaRelay.Share.msix"] {
         if !source.join(needed).is_file() {

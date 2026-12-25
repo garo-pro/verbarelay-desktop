@@ -1,11 +1,15 @@
 name: CI
 
+# Pushes to main are checked by development.yml, which then publishes what was built here.
 on:
-  push:
-    branches: [main]
   pull_request:
-  # The release workflow runs the same checks first.
+  # The other workflows run the same checks first.
   workflow_call:
+    inputs:
+      channel:
+        description: The channel the build belongs to. "dev" also keeps the build for signing.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -16,6 +20,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Built into the program; the updater goes by them.
+  VERBARELAY_DESKTOP_CHANNEL: ${{ inputs.channel }}
+  VERBARELAY_DESKTOP_COMMIT: ${{ github.sha }}
 
 jobs:
   windows:
@@ -55,3 +62,15 @@ jobs:
         run: ./scripts/package.ps1
       - name: Release files (unsigned)
         run: cargo xtask package
+      # The packaging tool goes along, so that nothing is compiled where the key is.
+      - name: Packaging tool
+        if: inputs.channel == 'dev'
+        shell: pwsh
+        run: Copy-Item target/debug/xtask.exe dist/
+      - uses: actions/upload-artifact@v7
+        if: inputs.channel == 'dev'
+        with:
+          name: unsigned-build
+          path: dist
+          if-no-files-found: error
+          retention-days: 1

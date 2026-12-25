@@ -2209,6 +2209,7 @@ dependencies = [
  "chrono",
  "notify",
  "rusqlite",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

@@ -27,6 +27,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Built into the program; the updater goes by them.
+  VERBARELAY_DESKTOP_CHANNEL: release
+  VERBARELAY_DESKTOP_COMMIT: ${{ github.sha }}
 
 jobs:
   checks:

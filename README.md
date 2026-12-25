@@ -38,6 +38,16 @@ starts again.
 A check asks GitHub's API for this repository's releases and sends nothing about you beyond what
 any web request does.
 
+### Development builds
+
+Every change to the source that passes the checks is also published as a build, under [Development build](https://github.com/garo-pro/verbarelay-desktop/releases/tag/dev). These builds are for trying out changes early, and may have faults that a release does not.
+
+To get them, open the settings, page General, and check "Install development builds"; it is off at first. The app then offers the newest development build as well as normal releases, in the same way and with the same signature check. It never offers the build you already have, an older one or a lower version.
+
+Clearing the check box does not go back to the last release. You keep the build you have until a newer normal release is published. If you want the last release at once, download it and unpack it over the program's folder while the app is closed.
+
+Help, About names the version, the channel (normal releases, development builds, or built locally) and the commit the program was built from.
+
 ## First start
 
 Run `verbarelay-desktop.exe`. The settings open by themselves: enter your server's address and
@@ -96,6 +106,8 @@ the release files. A new AI task is one more entry in `TASKS` in `crates\core\sr
 The workflow publishes a GitHub release with `verbarelay-desktop.zip`, its signature
 `verbarelay-desktop.zip.minisig` and `SHA256SUMS`. Release notes are generated from the commits; they
 are what the update dialog shows, and can be edited on GitHub.
+
+Every push to `main` runs the workflow Development build, which makes the checks, signs what they built and replaces the pre-release with the tag `dev`. The workflow moves that tag itself, so leave it alone, and leave the first line of its release notes as it is, because the app reads the version and commit there. An older run never replaces a newer build. Between two normal releases the version in `Cargo.toml` can stay as it is: development builds are told apart by their commits.
 
 The files are signed with a minisign key made for this app; the Actions secrets `MINISIGN_KEY` and
 `MINISIGN_PASSWORD` hold it, and its public half is in `crates\core\src\update.rs`. Keep a backup of

@@ -105,6 +105,7 @@ struct Pages {
     at_sign_in: CheckBox,
     notify: CheckBox,
     check_updates: CheckBox,
+    development_builds: CheckBox,
     explorer: CheckBox,
     share: CheckBox,
 }
@@ -190,6 +191,7 @@ pub fn open(ui: &Rc<Ui>) {
     let at_sign_in = form.check("Start when I &sign in to Windows", shell::starts_at_sign_in());
     let notify = form.check("Show Windows &notifications while another window is in front", config.notify);
     let check_updates = form.check("Check for &updates automatically", config.check_updates);
+    let development_builds = form.check("&Install development builds", config.development_builds);
     let explorer = form.check("&Offer transcribing in Explorer's context menu and under Send to", shell::in_explorer());
     let share =
         form.check("Offer VerbaRelay in the Windows s&hare window (asks for administrator approval)", shell::is_share_target());
@@ -242,6 +244,7 @@ pub fn open(ui: &Rc<Ui>) {
         at_sign_in,
         notify,
         check_updates,
+        development_builds,
         explorer,
         share,
         config: RefCell::new(config),
@@ -769,6 +772,7 @@ impl Pages {
         config.close_to_tray = self.close_to_tray.is_checked();
         config.notify = self.notify.is_checked();
         config.check_updates = self.check_updates.is_checked();
+        config.development_builds = self.development_builds.is_checked();
         Ok(config)
     }
 

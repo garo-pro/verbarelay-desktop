@@ -80,7 +80,7 @@ pub enum Action {
     Menu(Id),
     ShowResult(i64),
     Tell(String, &'static str),
-    Update(String),
+    Update(update::Offer),
 }
 
 pub struct Ui {
@@ -139,6 +139,7 @@ pub fn open(app: App, dir: PathBuf, request: Request, door: Option<doorbell::Doo
     let first_start = config.server_url.is_empty();
     let (sender, events) = mpsc::channel();
     let secrets = Arc::new(CredentialManager { prefix: secrets_prefix(&dir) });
+    let development_builds = config.development_builds;
     let engine = match Engine::start(&dir, config, secrets, move |event| drop(sender.send(event))) {
         Ok(engine) => engine,
         Err(error) => {
@@ -223,7 +224,7 @@ pub fn open(app: App, dir: PathBuf, request: Request, door: Option<doorbell::Doo
         modal: Cell::new(0),
         quiet: Cell::new(false),
         icon_busy: Cell::new(None),
-        updates: update::Updates::new(),
+        updates: update::Updates::new(development_builds),
     });
     let _ = ui.timer.set(timer);
     bind(&ui);
@@ -264,7 +265,7 @@ pub fn open(app: App, dir: PathBuf, request: Request, door: Option<doorbell::Doo
     }
     if ship_shape::relaunched_after_update() {
         ship_shape::ui::bring_to_front_after_update(&ui.frame);
-        ui.say(&format!("{APP} was updated to version {}.", env!("CARGO_PKG_VERSION")), Priority::Medium);
+        ui.say(&format!("{APP} was updated to version {}.", update::build().name()), Priority::Medium);
     }
 }
 
@@ -1016,19 +1017,18 @@ impl Ui {
         }
         if let Some((asked, outcome)) = self.updates.answer() {
             match outcome {
-                Outcome::Available(version) if asked => self.later(Action::Update(version)),
-                Outcome::Available(version) => {
-                    if self.updates.found(&version) {
+                Outcome::Available(offer) if asked => self.later(Action::Update(offer)),
+                Outcome::Available(offer) => {
+                    if self.updates.found(&offer) {
                         self.say(
-                            &format!("Version {version} of {APP} is available. Help, Check for updates installs it."),
+                            &format!("Version {offer} of {APP} is available. Help, Check for updates installs it."),
                             Priority::Low,
                         );
                     }
                 }
-                Outcome::Current => {
+                Outcome::Current(text) => {
                     self.updates.forget();
                     if asked {
-                        let text = format!("{APP} {} is the newest version.", env!("CARGO_PKG_VERSION"));
                         self.later(Action::Tell(text, "Check for updates"));
                     }
                 }
@@ -1044,20 +1044,20 @@ impl Ui {
             && self.frame.is_enabled()
             && self.frame.is_shown()
             && self.later.borrow().is_empty()
-            && let Some(version) = self.updates.to_offer()
+            && let Some(offer) = self.updates.to_offer()
             && self.engine.config().check_updates
             && self.is_in_front()
             && !self.engine.is_busy()
         {
-            self.updates.offered(&version);
-            self.later(Action::Update(version));
+            self.updates.offered(&offer);
+            self.later(Action::Update(offer));
         }
         false
     }
 
     /// Hands over to the updater's own dialogs. The engine starts nothing new until they are
     /// closed, so installing interrupts only what the user has agreed to here.
-    fn update(&self, version: &str) {
+    fn update(&self, offer: &update::Offer) {
         if self.updates.is_installing() {
             return;
         }
@@ -1065,7 +1065,7 @@ impl Ui {
         self.engine.hold(true);
         if self.engine.is_busy() {
             let text = format!(
-                "Version {version} is available. Something is being transcribed or worked on by the AI, and installing \
+                "Version {offer} is available. Something is being transcribed or worked on by the AI, and installing \
                  restarts the app: transcriptions start over, and AI tasks you asked for are dropped. Continue anyway?"
             );
             if !self.dialog(|| ask(&self.frame, &text, "Update", true)) {
@@ -1073,7 +1073,7 @@ impl Ui {
                 return;
             }
         }
-        self.updates.install(&self.frame);
+        self.updates.install(&self.frame, offer);
     }
 
     // Commands
@@ -1090,7 +1090,7 @@ impl Ui {
             }
             Action::ShowResult(id) => self.show_result(id),
             Action::Menu(id) => self.command(id),
-            Action::Update(version) => self.update(&version),
+            Action::Update(offer) => self.update(&offer),
         }
     }
 
@@ -1104,6 +1104,7 @@ impl Ui {
             ID_EXPORT => self.export(),
             ID_SETTINGS => {
                 self.dialog(|| settings::open(self));
+                self.updates.follow(self.engine.config().development_builds);
                 self.refresh_status();
                 self.view_stale.set(true);
             }
@@ -1441,8 +1442,9 @@ impl Ui {
 
     fn about(&self) {
         let text = format!(
-            "{APP} {}\nThird-party licences: THIRD-PARTY-NOTICES.txt beside the program\nSettings and history: {}\nTokens and keys: Windows Credential Manager, entries beginning with {}",
+            "{APP} {}\n{}\nThird-party licences: THIRD-PARTY-NOTICES.txt beside the program\nSettings and history: {}\nTokens and keys: Windows Credential Manager, entries beginning with {}",
             env!("CARGO_PKG_VERSION"),
+            update::about(update::build()),
             self.dir.display(),
             secrets_prefix(&self.dir)
         );

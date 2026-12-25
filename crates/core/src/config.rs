@@ -29,6 +29,8 @@ pub struct Config {
     pub notify: bool,
     /// Look for a newer version at the start and then once a day.
     pub check_updates: bool,
+    /// Also offer the builds made from every change, not only normal releases.
+    pub development_builds: bool,
     pub ai: AiConfig,
 }
 
@@ -48,6 +50,7 @@ impl Default for Config {
             close_to_tray: true,
             notify: false,
             check_updates: true,
+            development_builds: false,
             ai: AiConfig::default(),
         }
     }
@@ -181,12 +184,12 @@ mod tests {
     fn settings_survive_saving_and_old_files_get_defaults() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Config::load(dir.path()), (Config::default(), None));
-        let config = Config { server_url: "https://a".into(), ..Config::default() };
+        let config = Config { server_url: "https://a".into(), development_builds: true, ..Config::default() };
         config.save(dir.path()).unwrap();
         assert_eq!(Config::load(dir.path()).0, config);
         std::fs::write(Config::path(dir.path()), r#"{"ai":{"provider":"ollama"}}"#).unwrap();
         let old = Config::load(dir.path()).0;
-        assert!(old.ai.auto_summary && old.close_to_tray && old.check_updates);
+        assert!(old.ai.auto_summary && old.close_to_tray && old.check_updates && !old.development_builds);
         assert_eq!(old.ai.provider, ProviderKind::Ollama);
     }
 

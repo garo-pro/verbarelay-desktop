@@ -1,0 +1,135 @@
+name: Development build
+
+# Every push to main is checked, and what was built and passed is signed and replaces the
+# public pre-release with the tag "dev". People who have switched on "Install development
+# builds" are offered it. Pull requests only run ci.yml, which gets no secrets.
+#
+# The secrets are those of release.yml.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # A newer push stops these for an older one (see the concurrency group there).
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+    with:
+      channel: dev
+
+  sign:
+    name: Sign
+    needs: checks
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned-build
+          path: dist
+      # Only this step sees the key, and nothing is compiled in this job.
+      - name: Package and sign
+        shell: pwsh
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          if (-not $env:MINISIGN_KEY) { throw 'The secret MINISIGN_KEY is not set.' }
+          ./dist/xtask.exe package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: target/release-files/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs: sign
+    runs-on: ubuntu-latest
+    # One at a time, and never stopped halfway.
+    concurrency:
+      group: development-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # The release notes list the latest commits.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: files
+      - name: Replace the development build
+        shell: bash
+        run: |
+          (cd files && sha256sum -c SHA256SUMS)
+          api="repos/$GH_REPO"
+
+          # All releases, because asking for a missing one by its tag is an error.
+          gh api --paginate "$api/releases?per_page=100" > releases.json
+          old=$(jq -r '.[] | select(.tag_name == "dev" and (.draft | not)) | .id' releases.json)
+          published=$(jq -r '.[] | select(.tag_name == "dev" and (.draft | not)) | .body' releases.json |
+            sed -nE '1s/^Version .*, commit ([0-9a-f]{40})\r?$/\1/p')
+          if [ -n "$published" ]; then
+            if ! relation=$(gh api "$api/compare/$published...$GITHUB_SHA" --jq .status 2> error.txt); then
+              cat error.txt
+              # Only a commit that is gone, after the history was rewritten, may be replaced unseen.
+              grep -q 'HTTP 404' error.txt
+              relation=unknown
+            fi
+            # A build that was started again by hand may have the same commit.
+            if [ "$relation" = behind ]; then
+              echo "::notice::A newer development build ($published) is already published."
+              exit 0
+            fi
+          fi
+
+          # The app reads the first line, and ship-shape the list: seven characters of the
+          # hash and the message, newest first.
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          {
+            echo "Version $version, commit $GITHUB_SHA"
+            echo
+            echo "An automatic build of the newest source, for trying out changes before a release. The latest changes:"
+            echo
+            git log -n 30 --format='%H %s' | sed -E 's/^(.{7})[^ ]*/- \1/'
+          } > notes.md
+
+          # Uploaded as a draft first, so that the change itself takes only a moment, in which
+          # a client finds no development build rather than half of one.
+          jq -r '.[] | select(.draft and (.tag_name | startswith("dev-"))) | .id' releases.json |
+            while read -r id; do gh api -X DELETE "$api/releases/$id"; done
+          draft="dev-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh release create "$draft" files/* --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Development build" --notes-file notes.md
+          for attempt in 1 2 3 4 5; do
+            new=$(gh api "$api/releases?per_page=100" --jq ".[] | select(.tag_name == \"$draft\") | .id")
+            if [ -n "$new" ]; then break; fi
+            sleep "$attempt"
+          done
+          [ -n "$new" ]
+
+          if gh api "$api/git/ref/tags/dev" > /dev/null 2>&1; then
+            gh api -X PATCH "$api/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          else
+            gh api -X POST "$api/git/refs" -f ref=refs/tags/dev -f sha="$GITHUB_SHA" > /dev/null
+          fi
+          for id in $old; do gh api -X DELETE "$api/releases/$id"; done
+          for attempt in 1 2 3 4 5; do
+            if gh api -X PATCH "$api/releases/$new" -f tag_name=dev -F draft=false -F prerelease=true \
+              -f make_latest=false --jq .html_url; then exit 0; fi
+            sleep "$attempt"
+          done
+          echo "::error::The new development build could not be published; it is still a draft."
+          exit 1
