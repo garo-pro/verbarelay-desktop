@@ -1,0 +1,7 @@
+/target
+/dist
+/tools/libclang
+*.log
+# Secret keys never belong here.
+*.key
+*.pfx

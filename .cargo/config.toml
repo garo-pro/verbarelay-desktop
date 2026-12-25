@@ -1,0 +1,13 @@
+[alias]
+# cargo xtask package: the signed release files, see the README.
+xtask = "run --quiet --package xtask --"
+
+[env]
+# wxdragon-sys needs libclang for its bindings; scripts/setup.ps1 fetches it.
+LIBCLANG_PATH = { value = "tools/libclang", relative = true }
+# Don't leave idle MSBuild workers behind after the wxWidgets build.
+MSBUILDDISABLENODEREUSE = "1"
+
+# Link the C runtime statically, so the program starts without the Visual C++ Redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

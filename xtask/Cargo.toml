@@ -1,0 +1,18 @@
+[package]
+name = "xtask"
+description = "Makes the release files of VerbaRelay Desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+minisign-verify = "0.2"
+sha2 = "0.11"
+shipfitter = { version = "0.2.7", features = ["package"] }
+verbarelay-desktop-core = { path = "../crates/core" }
+
+[dev-dependencies]
+minisign = "0.9"
+tempfile = "3"
