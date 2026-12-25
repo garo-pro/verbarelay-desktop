@@ -13,7 +13,7 @@ live-region = "0.3"
 ship-shape = "0.6.1"
 doorbell = "0.1.2"
 windows-registry = "0.6"
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "ApplicationModel",
     "ApplicationModel_Activation",
     "ApplicationModel_DataTransfer",
