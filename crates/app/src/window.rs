@@ -881,7 +881,10 @@ impl Ui {
         } else if due(&self.text_due) {
             self.refresh_text();
         }
-        self.tick_updates();
+        if self.tick_updates() {
+            // Quitting for the update.
+            return;
+        }
         // wxWidgets disables the window under any dialog, the updater's too.
         if self.modal.get() == 0 && self.frame.is_enabled() {
             // One at a time: each may open a dialog, whose own ticks run in here.
@@ -994,10 +997,12 @@ impl Ui {
         self.updates.check(asked);
     }
 
-    fn tick_updates(self: &Rc<Self>) {
+    /// True once the program is quitting for an update.
+    fn tick_updates(self: &Rc<Self>) -> bool {
         if self.updates.wants_quit() {
             // Nothing runs that was not agreed to: the engine has been held since before.
-            return self.quit_now();
+            self.quit_now();
+            return true;
         }
         if self.updates.has_ended() {
             self.engine.hold(false);
@@ -1040,12 +1045,14 @@ impl Ui {
             && self.frame.is_shown()
             && self.later.borrow().is_empty()
             && let Some(version) = self.updates.to_offer()
+            && self.engine.config().check_updates
             && self.is_in_front()
             && !self.engine.is_busy()
         {
             self.updates.offered(&version);
             self.later(Action::Update(version));
         }
+        false
     }
 
     /// Hands over to the updater's own dialogs. The engine starts nothing new until they are
