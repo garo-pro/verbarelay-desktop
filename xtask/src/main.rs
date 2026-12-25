@@ -119,7 +119,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.zip");
         std::fs::write(&file, b"release").unwrap();
-        let pair = minisign::KeyPair::generate_encrypted_keypair(Some("pw".into())).unwrap();
+        let pair = minisign::KeyPair::generate_encrypted_keypair(minisign::KeyAlgorithm::Ed25519, Some("pw".into())).unwrap();
         let secret = pair.sk.to_box(None).unwrap().into_string();
         let public = pair.pk.to_box().unwrap().into_string();
         let public = public.lines().nth(1).unwrap();
