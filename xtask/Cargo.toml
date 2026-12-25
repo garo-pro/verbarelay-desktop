@@ -14,5 +14,5 @@ shipfitter = { version = "0.2.7", features = ["package"] }
 verbarelay-desktop-core = { path = "../crates/core" }
 
 [dev-dependencies]
-minisign = "0.9"
+minisign = "0.10"
 tempfile = "3"
