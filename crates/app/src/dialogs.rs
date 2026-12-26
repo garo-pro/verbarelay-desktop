@@ -136,9 +136,18 @@ pub fn fill(choice: &Choice, items: &[String], selected: usize) {
     let same = choice.get_count() as usize == items.len()
         && items.iter().enumerate().all(|(index, item)| choice.get_string(index as u32).as_deref() == Some(item));
     if !same {
+        // wxWidgets resizes the drop-down list after every change, which blocks the window for
+        // seconds with the hundreds of models OpenRouter has. It does not while frozen, nor when
+        // thawed, so the last entry comes after that and sets the size once.
+        choice.freeze();
         choice.clear();
-        for item in items {
+        let (last, others) = items.split_last().map_or((None, items), |(last, others)| (Some(last), others));
+        for item in others {
             choice.append(item);
+        }
+        choice.thaw();
+        if let Some(last) = last {
+            choice.append(last);
         }
     }
     if choice.get_selection() != Some(selected as u32) && selected < items.len() {
