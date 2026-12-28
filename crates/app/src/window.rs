@@ -1323,6 +1323,11 @@ impl Ui {
         self.say("Stopped.", Priority::Medium);
     }
 
+    /// Asks whether to delete, unless that is switched off in the settings.
+    fn confirm_delete(&self, text: &str, title: &str) -> bool {
+        !self.engine.config().confirm_delete || self.dialog(|| ask(&self.frame, text, title, true))
+    }
+
     fn delete(&self) {
         let rows = self.selected();
         let what = match rows.as_slice() {
@@ -1330,7 +1335,7 @@ impl Ui {
             [one] => format!("Delete {} from the history, with its transcript and AI texts?", one.name),
             many => format!("Delete {} recordings from the history, with their transcripts and AI texts?", many.len()),
         };
-        if !self.dialog(|| ask(&self.frame, &format!("{what} The recording files stay."), "Delete from history", true)) {
+        if !self.confirm_delete(&format!("{what} The recording files stay."), "Delete from history") {
             return;
         }
         let next = self.list.get_next_item(-1, ListNextItemFlag::All, ListItemState::Selected);
@@ -1350,7 +1355,7 @@ impl Ui {
 
     fn delete_result(&self) {
         let Some(View::Result(id)) = self.current_view() else { return };
-        if !self.dialog(|| ask(&self.frame, "Delete this AI text? The transcript stays.", "Delete AI text", true)) {
+        if !self.confirm_delete("Delete this AI text? The transcript stays.", "Delete AI text") {
             return;
         }
         if let Err(error) = self.engine.store(|store| store.delete_result(id)) {

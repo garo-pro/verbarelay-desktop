@@ -11,6 +11,7 @@ standard Windows controls and works with the keyboard and a screen reader.
 - **Takes files** from File, Transcribe files; from the command line; and, when switched on
   in the settings, from Explorer's context menu, Send to and the Windows share window.
 - **Keeps a history** you can search, copy and export as text, Markdown, SRT, WebVTT or JSON.
+  The app asks before it deletes anything from it; a check box in the settings turns that off.
 - **AI, if you set it up**, with Ollama on your own computer or with OpenRouter: summaries of
   one recording or several together, questions, cleaned up versions and translations. The
   original transcript always stays. New transcripts are summarized by themselves; a check

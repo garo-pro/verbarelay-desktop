@@ -104,6 +104,7 @@ struct Pages {
     close_to_tray: CheckBox,
     at_sign_in: CheckBox,
     notify: CheckBox,
+    confirm_delete: CheckBox,
     check_updates: CheckBox,
     development_builds: CheckBox,
     explorer: CheckBox,
@@ -190,6 +191,7 @@ pub fn open(ui: &Rc<Ui>) {
     let close_to_tray = form.check("Closing the window &keeps the app running in the notification area", config.close_to_tray);
     let at_sign_in = form.check("Start when I &sign in to Windows", shell::starts_at_sign_in());
     let notify = form.check("Show Windows &notifications while another window is in front", config.notify);
+    let confirm_delete = form.check("&Ask before deleting from the history", config.confirm_delete);
     let check_updates = form.check("Check for &updates automatically", config.check_updates);
     let development_builds = form.check("&Install development builds", config.development_builds);
     let explorer = form.check("&Offer transcribing in Explorer's context menu and under Send to", shell::in_explorer());
@@ -243,6 +245,7 @@ pub fn open(ui: &Rc<Ui>) {
         close_to_tray,
         at_sign_in,
         notify,
+        confirm_delete,
         check_updates,
         development_builds,
         explorer,
@@ -771,6 +774,7 @@ impl Pages {
         }
         config.close_to_tray = self.close_to_tray.is_checked();
         config.notify = self.notify.is_checked();
+        config.confirm_delete = self.confirm_delete.is_checked();
         config.check_updates = self.check_updates.is_checked();
         config.development_builds = self.development_builds.is_checked();
         Ok(config)

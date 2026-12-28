@@ -27,6 +27,8 @@ pub struct Config {
     pub settle_seconds: u64,
     pub close_to_tray: bool,
     pub notify: bool,
+    /// Ask before a recording or an AI text is deleted from the history.
+    pub confirm_delete: bool,
     /// Look for a newer version at the start and then once a day.
     pub check_updates: bool,
     /// Also offer the builds made from every change, not only normal releases.
@@ -49,6 +51,7 @@ impl Default for Config {
             settle_seconds: 4,
             close_to_tray: true,
             notify: false,
+            confirm_delete: true,
             check_updates: true,
             development_builds: false,
             ai: AiConfig::default(),
@@ -184,12 +187,14 @@ mod tests {
     fn settings_survive_saving_and_old_files_get_defaults() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Config::load(dir.path()), (Config::default(), None));
-        let config = Config { server_url: "https://a".into(), development_builds: true, ..Config::default() };
+        let config =
+            Config { server_url: "https://a".into(), confirm_delete: false, development_builds: true, ..Config::default() };
         config.save(dir.path()).unwrap();
         assert_eq!(Config::load(dir.path()).0, config);
         std::fs::write(Config::path(dir.path()), r#"{"ai":{"provider":"ollama"}}"#).unwrap();
         let old = Config::load(dir.path()).0;
         assert!(old.ai.auto_summary && old.close_to_tray && old.check_updates && !old.development_builds);
+        assert!(old.confirm_delete);
         assert_eq!(old.ai.provider, ProviderKind::Ollama);
     }
 
