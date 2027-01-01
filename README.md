@@ -12,6 +12,12 @@ standard Windows controls and works with the keyboard and a screen reader.
   in the settings, from Explorer's context menu, Send to and the Windows share window.
 - **Keeps a history** you can search, copy and export as text, Markdown, SRT, WebVTT or JSON.
   The app asks before it deletes anything from it; a check box in the settings turns that off.
+- **Shows the server and its computers.** File, Server and computers (Ctrl+I) lists every
+  computer that is online, fastest first, with its score, graphics card or processor, the models
+  it has loaded and whether it is busy, and the server's version and model rules. It refreshes
+  itself while it is open, can announce computers that come, go or get their first score, and
+  sends your recordings to the computer you pick. That is all the server tells with an API token:
+  removing computers, tokens and the statistics are commands on the server.
 - **AI, if you set it up**, with Ollama on your own computer or with OpenRouter: summaries of
   one recording or several together, questions, cleaned up versions and translations. The
   original transcript always stays. New transcripts are summarized by themselves; a check

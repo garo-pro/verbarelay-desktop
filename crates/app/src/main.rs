@@ -5,6 +5,7 @@
 // No console window: a screen reader would list it as a second window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod computers;
 mod dialogs;
 mod settings;
 mod share;
