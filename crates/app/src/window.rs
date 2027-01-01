@@ -38,6 +38,7 @@ const ID_OPEN: Id = 10_001;
 const ID_EXPORT: Id = 10_002;
 const ID_SETTINGS: Id = 10_003;
 const ID_QUIT: Id = 10_004;
+const ID_COMPUTERS: Id = 10_005;
 const ID_COPY: Id = 10_010;
 const ID_PLAY: Id = 10_011;
 const ID_FOLDER: Id = 10_012;
@@ -275,6 +276,11 @@ fn menu_bar() -> MenuBar {
         .append_item(ID_EXPORT, "&Export...\tCtrl+E", "Save the selected transcripts as a file")
         .append_separator()
         .append_item(ID_SETTINGS, "&Settings...\tCtrl+,", "Server, watched folders, AI and Windows")
+        .append_item(
+            ID_COMPUTERS,
+            "Server and &computers...\tCtrl+I",
+            "The server's version and models, and the computers online with their scores",
+        )
         .append_separator()
         .append_item(ID_QUIT, "E&xit\tCtrl+Q", "Stop transcribing and watching folders")
         .build();
@@ -839,6 +845,7 @@ impl Ui {
             .append_item(ID_SHOW, "Show &window", "")
             .append_item(ID_OPEN, "&Transcribe files...", "")
             .append_item(ID_SETTINGS, "&Settings...", "")
+            .append_item(ID_COMPUTERS, "Server and &computers...", "")
             .append_item(ID_UPDATE, &self.updates.menu_label(), "")
             .append_separator()
             .append_item(ID_QUIT, "E&xit", "")
@@ -1096,7 +1103,9 @@ impl Ui {
 
     fn command(self: &Rc<Self>, id: Id) {
         // From the notification area the window may still be hidden, and a dialog needs it.
-        if matches!(id, ID_OPEN | ID_SETTINGS | ID_SHOW | ID_UPDATE) && !(self.frame.is_shown() && self.is_in_front()) {
+        if matches!(id, ID_OPEN | ID_SETTINGS | ID_COMPUTERS | ID_SHOW | ID_UPDATE)
+            && !(self.frame.is_shown() && self.is_in_front())
+        {
             self.bring_up();
         }
         match id {
@@ -1107,6 +1116,10 @@ impl Ui {
                 self.updates.follow(self.engine.config().development_builds);
                 self.refresh_status();
                 self.view_stale.set(true);
+            }
+            ID_COMPUTERS => {
+                crate::computers::open(self);
+                self.refresh_status();
             }
             ID_QUIT => self.quit(),
             ID_COPY => self.copy(),
@@ -1485,6 +1498,7 @@ const KEYS: &str = "\
 Ctrl+O: transcribe files
 Ctrl+E: export the selected transcripts
 Ctrl+comma: settings
+Ctrl+I: server and computers, with their scores
 Ctrl+Q: exit
 
 In the list

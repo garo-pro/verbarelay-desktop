@@ -137,22 +137,158 @@ pub fn normalize_url(text: &str, allow_http: bool) -> Result<String, String> {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+/// A computer that is online to transcribe, as the server describes it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct Peer {
     #[serde(default)]
     pub id: String,
     pub name: String,
+    /// `cuda`, `vulkan` or `cpu`.
     #[serde(default)]
     pub backend: Option<String>,
+    /// The graphics card or processor, such as "NVIDIA GeForce RTX 4070".
+    #[serde(default)]
+    pub accelerator: Option<String>,
+    /// The models it has loaded.
+    #[serde(default)]
+    pub models: Vec<String>,
+    /// Its measured speed in multiples of real time; none until its speed test is done.
+    #[serde(default)]
+    pub score: Option<f64>,
     #[serde(default)]
     pub working: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+/// Which models the server lets the computers and the requests use.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Policy {
+    /// Every computer has to use the server's model.
+    pub enforce: bool,
+    pub default_model: String,
+    /// A request may pick another model from `allowed_models`.
+    pub allow_request_override: bool,
+    pub allowed_models: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct Status {
     pub version: String,
     #[serde(default)]
     pub peers: Vec<Peer>,
+    /// Missing on servers that do not report it.
+    #[serde(default)]
+    pub policy: Option<Policy>,
+}
+
+fn yes_no(value: bool) -> &'static str {
+    if value { "yes" } else { "no" }
+}
+
+/// One decimal, as people say speeds.
+fn number(value: f64) -> String {
+    format!("{value:.1}")
+}
+
+impl Peer {
+    /// The backend as it is written, such as CUDA.
+    pub fn backend_name(&self) -> Option<String> {
+        let backend = self.backend.as_deref().map(str::trim).filter(|b| !b.is_empty())?;
+        Some(match backend.to_ascii_lowercase().as_str() {
+            "cuda" => "CUDA".into(),
+            "vulkan" => "Vulkan".into(),
+            "cpu" => "the processor".into(),
+            "metal" => "Metal".into(),
+            _ => backend.to_owned(),
+        })
+    }
+
+    pub fn on_processor(&self) -> bool {
+        self.backend.as_deref().is_some_and(|b| b.trim().eq_ignore_ascii_case("cpu"))
+    }
+
+    /// "NVIDIA GeForce RTX 4070 via CUDA"; empty when the server does not say.
+    pub fn hardware(&self) -> String {
+        let accelerator = self.accelerator.as_deref().map(str::trim).filter(|a| !a.is_empty());
+        match (accelerator, self.backend_name()) {
+            (Some(accelerator), Some(backend)) => format!("{accelerator} via {backend}"),
+            (Some(accelerator), None) => accelerator.to_owned(),
+            (None, Some(backend)) => format!("via {backend}"),
+            (None, None) => String::new(),
+        }
+    }
+
+    pub fn score_text(&self) -> String {
+        match self.score {
+            Some(score) => format!("score {}", number(score)),
+            None => "no score yet".into(),
+        }
+    }
+
+    /// One line for a list: name first, because that is what one looks for.
+    pub fn line(&self) -> String {
+        let mut parts = vec![self.name.clone(), self.score_text(), if self.working { "busy" } else { "idle" }.to_owned()];
+        let hardware = self.hardware();
+        if !hardware.is_empty() {
+            parts.push(hardware);
+        }
+        parts.join(", ")
+    }
+
+    /// Everything the server tells about this computer, one fact per line.
+    pub fn details(&self, policy: Option<&Policy>) -> String {
+        let mut lines = vec![format!("Name: {}", self.name)];
+        lines.push(format!("State: {}", if self.working { "transcribing right now" } else { "idle" }));
+        lines.push(match self.score {
+            Some(score) => format!("Score: {}, about {} times as fast as real time", number(score), number(score)),
+            None => {
+                "Score: none yet. The computer has not finished its speed test, which it does with the server's model.".into()
+            }
+        });
+        if let Some(accelerator) = self.accelerator.as_deref().filter(|a| !a.trim().is_empty()) {
+            lines.push(format!("Hardware: {}", accelerator.trim()));
+        }
+        if let Some(backend) = self.backend_name() {
+            lines.push(format!("Transcribes with: {backend}"));
+        }
+        if self.on_processor() {
+            lines.push("Note: transcribing on the processor is much slower than on a graphics card.".into());
+        }
+        lines.push(match self.models.len() {
+            0 => "Models loaded: none".into(),
+            _ => format!("Models loaded: {}", self.models.join(", ")),
+        });
+        if let Some(policy) = policy
+            && !policy.default_model.is_empty()
+            && !self.models.contains(&policy.default_model)
+        {
+            lines.push(format!("Note: the server's model, {}, is not loaded yet.", policy.default_model));
+        }
+        if !self.id.is_empty() {
+            lines.push(format!("Id: {}", self.id));
+        }
+        lines.join("\n")
+    }
+
+    /// What tells two reports of the same computer apart from two computers.
+    fn key(&self) -> &str {
+        if self.id.is_empty() { &self.name } else { &self.id }
+    }
+}
+
+impl Policy {
+    pub fn details(&self) -> String {
+        let mut lines = Vec::new();
+        if !self.default_model.is_empty() {
+            let rule = if self.enforce { "every computer uses it" } else { "computers may use their own" };
+            lines.push(format!("Model: {}, {rule}", self.default_model));
+        }
+        lines.push(format!("Requests may choose another model: {}", yes_no(self.allow_request_override)));
+        if !self.allowed_models.is_empty() {
+            lines.push(format!("Allowed models: {}", self.allowed_models.join(", ")));
+        }
+        lines.join("\n")
+    }
 }
 
 impl Status {
@@ -170,6 +306,54 @@ impl Status {
             1 => format!("Connected to VerbaRelay {}. 1 computer is online: {}.", self.version, names[0]),
             n => format!("Connected to VerbaRelay {}. {n} computers are online: {}.", self.version, names.join("; ")),
         }
+    }
+
+    /// The computers, fastest first; those without a score come last.
+    pub fn ranked(&self) -> Vec<&Peer> {
+        let mut peers: Vec<&Peer> = self.peers.iter().collect();
+        peers.sort_by(|a, b| {
+            let score = |peer: &Peer| peer.score.unwrap_or(f64::NEG_INFINITY);
+            score(b).total_cmp(&score(a)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        peers
+    }
+
+    /// The server itself: address, version, how many computers and the model rules.
+    pub fn details(&self, url: &str) -> String {
+        let mut lines = vec![format!("Address: {url}"), format!("VerbaRelay version: {}", self.version)];
+        let busy = self.peers.iter().filter(|peer| peer.working).count();
+        lines.push(match self.peers.len() {
+            0 => "Computers online: none".into(),
+            n => format!("Computers online: {n}, of them busy: {busy}"),
+        });
+        if let Some(policy) = &self.policy {
+            lines.push(policy.details());
+        }
+        lines.join("\n")
+    }
+
+    /// What changed since `before`, as sentences to announce: computers that came or went,
+    /// and first scores. Busy and idle change with every job, and scores with every job a
+    /// little, so those are left out.
+    pub fn changes(&self, before: &Status) -> Vec<String> {
+        let mut said = Vec::new();
+        for peer in &self.peers {
+            match before.peers.iter().find(|old| old.key() == peer.key()) {
+                None => said.push(format!("{} is online.", peer.name)),
+                Some(old) if old.score.is_none() => {
+                    if let Some(score) = peer.score {
+                        said.push(format!("{} has a score now: {}.", peer.name, number(score)));
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+        for old in &before.peers {
+            if !self.peers.iter().any(|peer| peer.key() == old.key()) {
+                said.push(format!("{} went offline.", old.name));
+            }
+        }
+        said
     }
 }
 
@@ -480,6 +664,58 @@ mod tests {
         let (head, _) = multipart("b", &[], "a\"\r\nX: y.mp3");
         let head = String::from_utf8(head).unwrap();
         assert!(head.contains("filename=\"a___X: y.mp3\""));
+    }
+
+    fn status(json: &str) -> Status {
+        serde_json::from_str(json).unwrap()
+    }
+
+    const FULL: &str = r#"{"version":"0.1.0",
+        "policy":{"enforce":true,"default_model":"large-v3-turbo","allow_request_override":true,"allowed_models":["large-v3-turbo","tiny"]},
+        "peers":[
+            {"id":"b","name":"slow","accelerator":"Intel(R) Core(TM) i5","backend":"cpu","models":["large-v3-turbo"],"score":0.5,"working":false},
+            {"id":"c","name":"new","accelerator":"NVIDIA GeForce RTX 5080 Laptop GPU","backend":"cuda","models":["tiny"],"score":null,"working":false},
+            {"id":"a","name":"fast","accelerator":"NVIDIA GeForce RTX 4070 SUPER","backend":"cuda","models":["large-v3-turbo"],"score":92.17,"working":true}
+        ]}"#;
+
+    #[test]
+    fn the_status_is_read_in_full() {
+        let status = status(FULL);
+        assert_eq!(status.policy.as_ref().unwrap().default_model, "large-v3-turbo");
+        assert_eq!(status.peers[2].score, Some(92.17));
+        assert_eq!(status.peers[1].score, None);
+        // An older server says less, and that still works.
+        let old = self::status(r#"{"version":"0.0.9","peers":[{"name":"x"}]}"#);
+        assert!(old.policy.is_none());
+        assert_eq!(old.peers[0].line(), "x, no score yet, idle");
+    }
+
+    #[test]
+    fn computers_are_ranked_and_described() {
+        let status = status(FULL);
+        let names: Vec<&str> = status.ranked().iter().map(|peer| peer.name.as_str()).collect();
+        assert_eq!(names, ["fast", "slow", "new"]);
+        assert_eq!(status.ranked()[0].line(), "fast, score 92.2, busy, NVIDIA GeForce RTX 4070 SUPER via CUDA");
+        let policy = status.policy.as_ref();
+        let new = status.peers[1].details(policy);
+        assert!(new.contains("Score: none yet"), "{new}");
+        assert!(new.contains("large-v3-turbo, is not loaded yet"), "{new}");
+        assert!(status.peers[0].details(policy).contains("processor is much slower"));
+        assert!(status.details("https://relay.example").contains("Computers online: 3, of them busy: 1"));
+        assert!(status.details("https://relay.example").contains("Model: large-v3-turbo, every computer uses it"));
+    }
+
+    #[test]
+    fn changes_name_computers_that_came_went_or_got_a_score() {
+        let before = status(FULL);
+        let mut after = before.clone();
+        after.peers.retain(|peer| peer.name != "slow");
+        after.peers[0].score = Some(80.0);
+        after.peers[1].score = Some(91.0);
+        after.peers[1].working = false;
+        after.peers.push(Peer { id: "d".into(), name: "other".into(), ..Peer::default() });
+        assert_eq!(after.changes(&before), ["new has a score now: 80.0.", "other is online.", "slow went offline."]);
+        assert!(before.changes(&before).is_empty());
     }
 
     #[test]
